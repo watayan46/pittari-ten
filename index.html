@@ -3,355 +3,447 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>かくれんぼ探偵</title>
-<meta name="claude:search" content="霧の中に隠れた生き物を、タップで出る矢印の向きだけを手がかりに推理して見つけるゲーム。計算なし。少ない手数で当てるほど高得点で、進むと生き物が動き出す。スマホの縦画面向け。ベストスコアは端末に保存される。">
+<title>かたむけ片付け</title>
+<meta name="claude:search" content="スワイプで部屋をかたむけ、散らかった物を一斉に滑らせて同じ色の収納にしまうパズル。物同士がぶつかって止まるのを利用して手順を考える。目標手数以内で星3つ。部屋は番号ごとに全員共通。スマホの縦画面向け。進み具合は端末に保存される。">
 <meta name="theme-color" content="#efe7d8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
-/* layout: 上にスコアと残り手数、中央に7x7の霧の盤、下に候補数。単一テーマ(ベージュ+霧の青灰) */
+/* layout: 上に部屋番号と星、操作ボタン。中央に6x8の部屋。下に手数。単一テーマ(ベージュ+木目) */
 :root{
   --bg:#efe7d8; --panel:#e2d6bf; --ink:#3a3128; --sub:#85785f; --card:#f7f1e5;
-  --accent:#c4572f; --ok:#4f8a5b; --fog:#9fb0b8; --fog2:#b9c6cc;
+  --accent:#c4572f; --ok:#4f8a5b; --wall:#6b5843; --floor1:#e8d3b0; --floor2:#e1c9a2;
   --font:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
   color-scheme:light;
 }
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font-family:var(--font);font-weight:500;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;
-  font-variant-numeric:tabular-nums;touch-action:manipulation}
-.app{height:100%;display:flex;flex-direction:column;gap:12px;max-width:520px;margin:0 auto;
+  font-variant-numeric:tabular-nums;touch-action:none}
+.app{height:100%;display:flex;flex-direction:column;gap:10px;max-width:520px;margin:0 auto;
   /* 下はNetlifyのバッジ(右下に固定表示)と重ならないよう余白を確保 */
   padding:max(12px,env(safe-area-inset-top)) 14px calc(max(14px,env(safe-area-inset-bottom)) + 52px)}
 
-.top{display:grid;grid-template-columns:1fr 1fr 46px;gap:8px;align-items:center}
-.stat{background:var(--card);border-radius:14px;padding:6px 12px}
-.stat small{display:block;font-size:11px;color:var(--sub);letter-spacing:.05em}
-.stat b{display:block;font-size:24px;font-weight:900;line-height:1.15}
-.btn{border:0;background:var(--card);color:var(--ink);width:46px;height:46px;border-radius:14px;
-  display:grid;place-items:center;cursor:pointer;padding:0}
+.top{display:flex;align-items:center;gap:8px}
+.room{flex:1;line-height:1.2}
+.room b{font-size:24px;font-weight:900}
+.room small{display:block;font-size:12px;color:var(--sub)}
+.btn{border:0;background:var(--card);color:var(--ink);height:44px;min-width:44px;border-radius:14px;
+  display:grid;place-items:center;cursor:pointer;padding:0 10px;font:inherit;font-size:13px;font-weight:700}
 .btn svg{width:22px;height:22px}
-
-.taps{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:8px 12px}
-.taps small{font-size:12px;color:var(--sub);white-space:nowrap}
-.dots{display:flex;flex-wrap:wrap;gap:4px;flex:1}
-.dots i{width:12px;height:12px;border-radius:50%;background:var(--ink);transition:transform .2s,background .2s}
-.dots i.used{background:var(--panel);transform:scale(.7)}
-.dots i.plus{animation:plus .4s cubic-bezier(.3,1.6,.5,1) both;background:var(--ok)}
-@keyframes plus{from{transform:scale(0)}}
-.taps b{font-size:20px;font-weight:900;min-width:2ch;text-align:right}
-.low .taps b{color:var(--accent)}
+.btn:disabled{opacity:.35}
+.btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
 .stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
-.board{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(7,1fr);gap:5px;padding:7px;
-  background:var(--panel);border-radius:20px;width:300px;height:300px}
-.cell{position:relative;border-radius:10px;display:grid;place-items:center;cursor:pointer;
-  background:var(--card);transition:background .25s}
-.cell.fog{background:linear-gradient(145deg,var(--fog2),var(--fog));box-shadow:inset 0 -3px 0 rgba(40,60,70,.18)}
-.cell.fog::after{content:"";position:absolute;inset:0;border-radius:inherit;
-  background:linear-gradient(120deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);
-  background-size:250% 100%;animation:shimmer 3.2s linear infinite}
-@keyframes shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
-.cell.lift{animation:lift .45s ease-out var(--dl) backwards}
-@keyframes lift{from{background:var(--fog);transform:scale(1)}45%{transform:scale(.78);opacity:.6}to{transform:scale(1)}}
-.cell.refog{animation:refog .4s ease-out backwards}
-@keyframes refog{from{transform:scale(.6);opacity:0}}
-.cell.last{animation:last .7s ease-in-out infinite alternate}
-@keyframes last{to{box-shadow:0 0 0 3px var(--ok),0 0 18px var(--ok);transform:scale(1.06)}}
-.cell svg{width:62%;height:62%;color:var(--ink);transition:transform .2s}
-.cell.rev svg{animation:arrow .35s cubic-bezier(.3,1.6,.5,1) both}
-@keyframes arrow{from{opacity:0;scale:.2}}
-.cell.stale svg{color:#b9ad97}
-.cell.miss{background:#f2e6d6}
-.cell .who{font-size:1.9em;line-height:1;animation:jump .55s cubic-bezier(.3,1.8,.5,1) both}
-@keyframes jump{from{transform:translateY(40%) scale(0)}}
-.cell.hit{background:#fff;box-shadow:0 0 0 3px var(--ok)}
-.cell.lost{background:#f4d9cc}
+.board{position:relative;border-radius:18px;background:var(--wall);padding:8px;
+  box-shadow:inset 0 -6px 0 rgba(0,0,0,.18),0 10px 24px rgba(58,49,40,.18);transition:transform .25s cubic-bezier(.3,.9,.4,1)}
+.floor{display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(8,1fr);gap:3px;width:100%;height:100%}
+.floor i{border-radius:5px;background:repeating-linear-gradient(90deg,var(--floor1) 0 22%,var(--floor2) 22% 25%)}
+.layer{position:absolute;left:8px;top:8px}
+.obj{position:absolute;left:0;top:0;display:grid;place-items:center;border-radius:10px;line-height:1;will-change:transform}
+.furn{background:#a88b68;box-shadow:inset 0 -4px 0 rgba(0,0,0,.22)}
+.bin{border:3px dashed var(--c);background:rgba(58,49,40,.10);box-shadow:inset 0 4px 8px rgba(0,0,0,.25)}
+.bin span{opacity:.4;filter:grayscale(.3)}
+.bin.gulp{animation:gulp .3s}
+@keyframes gulp{40%{transform:var(--t) scale(1.18);background:var(--c)}}
+.item{background:var(--c);box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),inset 0 2px 0 rgba(255,255,255,.3),0 3px 5px rgba(0,0,0,.15)}
+.item span{filter:drop-shadow(0 1px 0 rgba(0,0,0,.15))}
+.item.bump span{animation:bump .22s ease-out}
+@keyframes bump{30%{transform:scale(1.25,.8)}60%{transform:scale(.92,1.08)}}
+.item.spo{animation:spo .28s ease-in forwards}
+@keyframes spo{to{transform:var(--t) scale(0) rotate(90deg);opacity:0}}
 
-.info{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px;
-  background:var(--card);border-radius:16px;padding:6px 14px;font-size:14px}
-.info b{font-size:22px;font-weight:900}
-.tag{font-size:12px;font-weight:900;color:#fff;background:var(--accent);border-radius:99px;padding:4px 10px}
-.tag[hidden]{display:none}
+.hint{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:6}
+.hint svg{width:38%;color:#fff;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35));animation:hint 1.2s ease-in-out 2}
+@keyframes hint{0%{opacity:0;transform:var(--r) translateX(-25%)}40%{opacity:1}100%{opacity:0;transform:var(--r) translateX(25%)}}
 
-.pt{position:fixed;width:10px;height:10px;border-radius:50%;pointer-events:none;z-index:9;
-  animation:pt .7s cubic-bezier(.2,.7,.4,1) forwards}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;
+  background:var(--card);border-radius:16px;padding:6px 14px}
+.foot b{font-size:24px;font-weight:900}
+.foot small{color:var(--sub);font-size:13px}
+.par{font-size:13px;color:var(--sub);text-align:right;line-height:1.4}
+.par .stars{font-size:15px;letter-spacing:1px;color:#c9a227}
+
+.pt{position:fixed;width:9px;height:9px;border-radius:50%;pointer-events:none;z-index:9;
+  animation:pt .6s cubic-bezier(.2,.7,.4,1) forwards}
 @keyframes pt{to{transform:translate(var(--dx),var(--dy)) scale(.3);opacity:0}}
-.word{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);pointer-events:none;text-align:center;
-  font-weight:900;color:var(--ink);text-shadow:0 3px 0 #fff;animation:word 1.1s ease-out forwards;white-space:nowrap;z-index:5}
-.word b{display:block;font-size:46px;line-height:1.1}
-.word span{font-size:22px;color:var(--ok)}
-@keyframes word{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}18%{transform:translate(-50%,-50%) scale(1.12);opacity:1}
-  30%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}to{transform:translate(-50%,-90%);opacity:0}}
 
-.overlay{position:fixed;inset:0;background:rgba(239,231,216,.95);display:flex;align-items:center;justify-content:center;padding:24px;z-index:20}
+.overlay{position:fixed;inset:0;background:rgba(239,231,216,.94);display:flex;align-items:center;justify-content:center;padding:24px;z-index:20}
 .overlay[hidden]{display:none}
 .card{width:100%;max-width:340px;text-align:center}
-.card h1{font-size:38px;margin:0 0 4px;font-weight:900;letter-spacing:.04em}
+.card h1{font-size:36px;margin:0 0 4px;font-weight:900;letter-spacing:.04em}
 .card .lead{color:var(--sub);font-size:14px;margin:0 0 16px}
-.card p{margin:8px 0;line-height:1.7;font-size:15px}
-.demo{display:flex;justify-content:center;gap:6px;margin-bottom:14px}
-.demo span{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;background:var(--card);font-size:24px}
-.demo .f{background:linear-gradient(145deg,var(--fog2),var(--fog))}
-.demo svg{width:60%;height:60%}
 .rules{text-align:left;font-size:14px;line-height:1.9;margin:0;padding:14px 14px 14px 32px;background:var(--card);border-radius:16px}
-.card .big{font-size:68px;font-weight:900;line-height:1.1;margin:4px 0}
-.card .new{color:var(--accent);font-weight:900;font-size:16px;min-height:1.4em}
-.res{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
-.res div{background:var(--card);border-radius:14px;padding:10px}
-.res small{display:block;font-size:12px;color:var(--sub)}
-.res b{font-size:22px;font-weight:900}
-.zoo{font-size:26px;letter-spacing:2px;margin-top:10px;line-height:1.4;word-break:break-all}
-.go{margin-top:18px;width:100%;border:0;border-radius:16px;background:var(--ink);color:var(--bg);
+.done{font-size:44px;font-weight:900;margin:0}
+.bigstars{display:flex;justify-content:center;gap:10px;margin:10px 0;font-size:52px}
+.bigstars span{color:#d8cbb3;animation:star .45s cubic-bezier(.3,1.8,.5,1) both}
+.bigstars span.on{color:#e0b52e;text-shadow:0 3px 0 #b88f16}
+@keyframes star{from{transform:scale(0) rotate(-60deg)}}
+.card p{margin:6px 0;font-size:15px;line-height:1.7}
+.go{margin-top:16px;width:100%;border:0;border-radius:16px;background:var(--ink);color:var(--bg);
   font:inherit;font-size:20px;font-weight:900;padding:16px;cursor:pointer;box-shadow:0 4px 0 #1d1813}
 .go:active{transform:translateY(3px);box-shadow:0 1px 0 #1d1813}
-.go:focus-visible,.btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.sub{margin-top:10px;width:100%;border:0;border-radius:14px;background:var(--card);color:var(--ink);
+  font:inherit;font-size:16px;font-weight:700;padding:12px;cursor:pointer}
+.go:focus-visible,.sub:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.busy{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:900;font-size:18px;z-index:7}
+.busy[hidden]{display:none}
 </style>
 </head>
 <body>
-<div class="app" id="app">
+<div class="app">
   <div class="top">
-    <div class="stat"><small>スコア</small><b id="score">0</b></div>
-    <div class="stat"><small>ベスト</small><b id="best">0</b></div>
+    <div class="room"><b id="roomN">部屋 1</b><small>★ <span id="starTotal">0</span></small></div>
+    <button class="btn" id="hintBtn" type="button" aria-label="ヒント">ヒント</button>
+    <button class="btn" id="undoBtn" type="button" aria-label="1手もどす"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button class="btn" id="retryBtn" type="button" aria-label="やりなおす"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
     <button class="btn" id="snd" type="button" aria-label="音を切り替え"></button>
   </div>
-  <div class="taps"><small>のこり手数</small><div class="dots" id="dots"></div><b id="tapn">0</b></div>
-  <div class="stage" id="stage"><div class="board" id="board"></div></div>
-  <div class="info">
-    <div>候補 <b id="cand">49</b> マス</div>
-    <span class="tag" id="tag" hidden>この子は動く</span>
-    <div id="nth">1匹目</div>
+  <div class="stage" id="stage">
+    <div class="board" id="board">
+      <div class="floor" id="floor"></div>
+      <div class="layer" id="layer"></div>
+      <div class="busy" id="busy" hidden>部屋を準備中…</div>
+    </div>
+  </div>
+  <div class="foot">
+    <div><small>手数</small> <b id="moves">0</b></div>
+    <div class="par">目標 <span id="par">0</span>手で<br><span class="stars">★★★</span></div>
   </div>
 </div>
 <div class="overlay" id="ov"><div class="card" id="card"></div></div>
 
 <script>
 (function(){
-  const N=7,START_TAPS=10;
-  const WHO=['🐱','🦊','🐸','🐧','🐰','🦉','🐹','🐼','🐨','🐻','🦔','🐢','🐙','🦝','🐤'];
-  const ARROW='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
+  const W=6,H=8,PAD=8,GAP=3;
+  const KINDS=[{e:'👕',c:'#7aa3d8'},{e:'📚',c:'#e08a63'},{e:'🧸',c:'#e2bf4f'},{e:'🧦',c:'#79b386'}];
+  const FURN=['🪴','🪑','🛋️'];
+  const DIRS={L:[0,-1],R:[0,1],U:[-1,0],D:[1,0]};
+  const ROT={R:0,D:90,L:180,U:270};
   const $=id=>document.getElementById(id);
-  const app=$('app'),boardEl=$('board'),stage=$('stage'),dotsEl=$('dots'),tapnEl=$('tapn'),candEl=$('cand'),
-        tagEl=$('tag'),nthEl=$('nth'),scoreEl=$('score'),bestEl=$('best'),ov=$('ov'),card=$('card'),sndBtn=$('snd');
-  const cells=[];
-  let cre=0,possible=new Set(),revealed=new Map(),taps=START_TAPS,roundTaps=0,found=0,score=0,shown=0,best=0,
-      who='🐱',busy=true,sound=true,ac=null,zoo=[],totalTaps=0,genius=0;
-  try{best=+localStorage.getItem('kakurenbo-best')||0}catch(e){}
-  bestEl.textContent=best;
+  const boardEl=$('board'),floorEl=$('floor'),layer=$('layer'),stage=$('stage'),busyEl=$('busy'),
+        movesEl=$('moves'),parEl=$('par'),roomEl=$('roomN'),starEl=$('starTotal'),
+        ov=$('ov'),card=$('card'),sndBtn=$('snd'),undoBtn=$('undoBtn'),retryBtn=$('retryBtn'),hintBtn=$('hintBtn');
 
+  /* ---------- 保存 ---------- */
+  let save={level:1,stars:{}};
+  try{const s=JSON.parse(localStorage.getItem('katamuke-save')||'null');if(s&&s.level)save=s}catch(e){}
+  function persist(){try{localStorage.setItem('katamuke-save',JSON.stringify(save))}catch(e){}}
+  const totalStars=()=>Object.values(save.stars).reduce((a,b)=>a+b,0);
+
+  /* ---------- 音 ---------- */
+  let sound=true,ac=null;
   const ICON_ON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>';
   const ICON_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
   sndBtn.innerHTML=ICON_ON;
   sndBtn.addEventListener('click',()=>{sound=!sound;sndBtn.innerHTML=sound?ICON_ON:ICON_OFF});
-
-  /* ---------- 音 ---------- */
-  function tone(f,d,type,v,when){
+  function tone(f,d,type,v,when,f2){
     if(!sound||!ac)return;
     try{
       const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+(when||0);
-      o.type=type||'sine';o.frequency.value=f;
+      o.type=type||'sine';o.frequency.setValueAtTime(f,t0);
+      if(f2)o.frequency.exponentialRampToValueAtTime(f2,t0+d);
       g.gain.setValueAtTime(v||.08,t0);g.gain.exponentialRampToValueAtTime(.0001,t0+d);
       o.connect(g);g.connect(ac.destination);o.start(t0);o.stop(t0+d);
     }catch(e){}
   }
   function buzz(ms){try{if(navigator.vibrate)navigator.vibrate(ms)}catch(e){}}
 
-  /* ---------- 方向 ---------- */
-  const rc=i=>[Math.floor(i/N),i%N];
-  /* aから見たbの方向を8方向(0=右,時計回り)で返す */
-  function dirOf(a,b){
-    const [ra,ca]=rc(a),[rb,cb]=rc(b);
-    const d=Math.round(Math.atan2(rb-ra,cb-ca)/(Math.PI/4));
-    return (d+8)%8;
-  }
-  function neighbors(i){
-    const [r,c]=rc(i),out=[];
-    for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
-      if(!dr&&!dc)continue;const nr=r+dr,nc=c+dc;
-      if(nr>=0&&nc>=0&&nr<N&&nc<N)out.push(nr*N+nc);
+  /* ---------- ルール ---------- */
+  let furn,bin,items,nextId=0;
+  /* 全部の物を一斉に滑らせる。進む向きの先頭から順に止まる位置を決める */
+  function slide(list,dir,fu,bi){
+    const [dr,dc]=DIRS[dir];
+    const order=list.slice().sort((a,b)=>{
+      const ra=Math.floor(a.p/W),ca=a.p%W,rb=Math.floor(b.p/W),cb=b.p%W;
+      return dr?(rb-ra)*dr:(cb-ca)*dc;
+    });
+    const occ=new Set(),out=[],moves=[];
+    for(const it of order){
+      let r=Math.floor(it.p/W),c=it.p%W,drop=false,dist=0;
+      for(;;){
+        const nr=r+dr,nc=c+dc;
+        if(nr<0||nc<0||nr>=H||nc>=W)break;
+        const n=nr*W+nc;
+        if(fu[n]||occ.has(n))break;
+        if(bi[n]>=0&&bi[n]!==it.k)break;
+        r=nr;c=nc;dist++;
+        if(bi[n]===it.k){drop=true;break}
+      }
+      const np=r*W+c;
+      moves.push({id:it.id,from:it.p,to:np,drop,dist});
+      if(!drop){occ.add(np);out.push({id:it.id,k:it.k,p:np})}
     }
-    return out;
+    return {items:out,moves};
   }
-  const movesNow=()=>found>=8?2:found>=3?1:0;
+  const keyOf=list=>list.map(i=>i.k*100+i.p).sort((a,b)=>a-b).join(',');
+  /* 最短手順を探す（見つからなければnull） */
+  function solve(start,fu,bi,limit){
+    const startKey=keyOf(start);
+    const seen=new Map([[startKey,null]]);
+    let frontier=[{list:start,key:startKey}],depth=0;
+    while(frontier.length&&depth<18){
+      depth++;const next=[];
+      for(const node of frontier){
+        for(const d of ['L','R','U','D']){
+          const res=slide(node.list,d,fu,bi);
+          const k=keyOf(res.items);
+          if(seen.has(k))continue;
+          seen.set(k,{prev:node.key,d});
+          if(!res.items.length){
+            const path=[];let cur=k;
+            while(seen.get(cur)){path.unshift(seen.get(cur).d);cur=seen.get(cur).prev}
+            return path;
+          }
+          if(seen.size>limit)return null;
+          next.push({list:res.items,key:k});
+        }
+      }
+      frontier=next;
+    }
+    return null;
+  }
 
-  /* ---------- 盤 ---------- */
-  for(let i=0;i<N*N;i++){
-    const el=document.createElement('div');el.className='cell fog';
-    el.addEventListener('pointerdown',e=>{e.preventDefault();tap(i)});
-    boardEl.appendChild(el);cells.push(el);
+  /* ---------- 部屋づくり（番号ごとに同じ部屋になる） ---------- */
+  function rngOf(seed){
+    return ()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);
+      t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
   }
+  function genLevel(L){
+    const rng=rngOf(L*7919+13);
+    const kinds=Math.min(4,1+Math.floor((L-1)/4));
+    const nItems=Math.min(8,kinds+1+Math.floor(L/4));
+    const nFurn=Math.min(10,2+Math.floor(L/2));
+    /* 目標手数は少しずつ増やす。近いものが見つかった時点で決める */
+    const want=Math.min(9,2+Math.floor(L/3));
+    let best=null,bestGap=99;
+    for(let a=0;a<220;a++){
+      const fu=new Uint8Array(W*H),bi=new Int8Array(W*H).fill(-1),fe=new Array(W*H).fill('');
+      const free=[...Array(W*H).keys()];
+      const take=()=>free.splice(Math.floor(rng()*free.length),1)[0];
+      for(let k=0;k<kinds;k++)bi[take()]=k;
+      for(let f=0;f<nFurn;f++){const p=take();fu[p]=1;fe[p]=FURN[Math.floor(rng()*FURN.length)]}
+      const list=[];
+      for(let i=0;i<nItems;i++)list.push({id:i,k:i%kinds,p:take()});
+      const path=solve(list,fu,bi,3500);
+      if(!path||path.length<2)continue;
+      const gap=path.length<want?(want-path.length)*2:path.length-want;
+      if(gap<bestGap){best={fu,bi,fe,list,path};bestGap=gap}
+      if(gap<=1)break;
+    }
+    return best;
+  }
+
+  /* 部屋づくりは別スレッドで行い、次の部屋も先に用意しておく */
+  const cache=new Map();let worker=null;const waiting=new Map();
+  try{
+    const src='const W='+W+',H='+H+',FURN='+JSON.stringify(FURN)+',DIRS='+JSON.stringify(DIRS)+';'+
+      rngOf.toString()+';'+slide.toString()+';const keyOf='+keyOf.toString()+';'+solve.toString()+';'+genLevel.toString()+';'+
+      'onmessage=e=>postMessage({L:e.data,g:genLevel(e.data)});';
+    worker=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+    worker.onmessage=e=>{
+      const {L,g}=e.data;cache.set(L,g);
+      const cb=waiting.get(L);if(cb){waiting.delete(L);cb(g)}
+    };
+    worker.onerror=()=>{worker=null};
+  }catch(e){worker=null}
+  const asked=new Set();
+  function getLevel(L,cb){
+    if(cache.has(L)){cb(cache.get(L));return}
+    if(worker){waiting.set(L,cb);if(!asked.has(L)){asked.add(L);worker.postMessage(L)}return}
+    setTimeout(()=>{const g=genLevel(L);cache.set(L,g);cb(g)},30);
+  }
+  function prefetch(L){if(worker&&!cache.has(L)&&!asked.has(L)){asked.add(L);worker.postMessage(L)}}
+
+  /* ---------- 表示 ---------- */
+  for(let i=0;i<W*H;i++)floorEl.appendChild(document.createElement('i'));
+  let cs=40,level=1,cur=null,moves=0,history=[],busy=false,hintUsed=false,itemEls=new Map();
+  const xy=p=>[Math.floor(p/W),p%W];
+  const tf=p=>{const [r,c]=xy(p);return 'translate('+(c*(cs+GAP))+'px,'+(r*(cs+GAP))+'px)'};
+
   function fit(){
-    const s=Math.min(stage.clientWidth,stage.clientHeight);
-    boardEl.style.width=s+'px';boardEl.style.height=s+'px';boardEl.style.fontSize=(s/N*0.42)+'px';
+    const sw=stage.clientWidth,sh=stage.clientHeight;
+    const bw=Math.min(sw,sh*W/H);
+    boardEl.style.width=bw+'px';boardEl.style.height=(bw*H/W)+'px';
+    cs=(bw-PAD*2-GAP*(W-1))/W;
+    if(cur)drawStatic(),drawItems();
   }
   window.addEventListener('resize',fit);
 
-  function paint(i){
-    const el=cells[i];
-    const keepAnim=el.classList.contains('lift')?' lift':'';
-    if(revealed.has(i)){
-      const r=revealed.get(i);
-      el.className='cell rev'+(r.stale?' stale':'');
-      if(!el.firstChild||el.dataset.d!==String(r.dir)){el.innerHTML=ARROW;el.dataset.d=r.dir}
-      el.firstChild.style.transform='rotate('+r.dir*45+'deg)';
-    }else if(possible.has(i)){
-      el.className='cell fog'+(possible.size===1?' last':'');el.innerHTML='';el.dataset.d='';
-    }else{
-      el.className='cell'+keepAnim;el.innerHTML='';el.dataset.d='';
+  function makeObj(cls,p,html,color){
+    const el=document.createElement('div');el.className='obj '+cls;
+    el.style.width=el.style.height=cs+'px';el.style.fontSize=(cs*.56)+'px';
+    if(color)el.style.setProperty('--c',color);
+    el.style.setProperty('--t',tf(p));el.style.transform=tf(p);
+    el.innerHTML='<span>'+html+'</span>';layer.appendChild(el);return el;
+  }
+  let binEls=new Map();
+  function drawStatic(){
+    layer.innerHTML='';binEls=new Map();itemEls=new Map();
+    for(let p=0;p<W*H;p++){
+      if(cur.fu[p])makeObj('furn',p,cur.fe[p]);
+      if(cur.bi[p]>=0)binEls.set(p,makeObj('bin',p,KINDS[cur.bi[p]].e,KINDS[cur.bi[p]].c));
     }
   }
-  function paintAll(){for(let i=0;i<N*N;i++)paint(i);candEl.textContent=possible.size}
-
-  function renderDots(plus){
-    let h='';
-    const total=Math.max(taps,START_TAPS);
-    for(let k=0;k<total;k++){
-      const used=k>=taps,isPlus=plus&&k>=taps-plus&&k<taps;
-      h+='<i class="'+(used?'used':'')+(isPlus?' plus':'')+'"'+(isPlus?' style="animation-delay:'+(k-(taps-plus))*60+'ms"':'')+'></i>';
+  function drawItems(){
+    itemEls.forEach(el=>el.remove());itemEls=new Map();
+    for(const it of items){
+      const el=makeObj('item',it.p,KINDS[it.k].e,KINDS[it.k].c);
+      itemEls.set(it.id,el);
     }
-    dotsEl.innerHTML=h;tapnEl.textContent=taps;
-    app.classList.toggle('low',taps<=3);
+  }
+  function updateHud(){
+    movesEl.textContent=moves;parEl.textContent=cur.path.length;
+    roomEl.textContent='部屋 '+level;starEl.textContent=totalStars();
+    undoBtn.disabled=!history.length;
   }
 
-  /* ---------- ラウンド ---------- */
-  function newRound(){
-    cre=Math.floor(Math.random()*N*N);
-    who=WHO[Math.floor(Math.random()*WHO.length)];
-    possible=new Set();for(let i=0;i<N*N;i++)possible.add(i);
-    revealed=new Map();roundTaps=0;
-    for(let i=0;i<N*N;i++){cells[i].className='cell fog refog';cells[i].style.animationDelay=(i%N+Math.floor(i/N))*20+'ms';cells[i].innerHTML=''}
-    setTimeout(()=>{for(const el of cells)el.style.animationDelay=''},600);
-    candEl.textContent=possible.size;
-    tagEl.hidden=!movesNow();
-    tagEl.textContent=movesNow()===2?'この子はすばやく動く':'この子は動く';
-    nthEl.textContent=(found+1)+'匹目';
-    busy=false;
+  function loadLevel(L){
+    level=L;busy=true;busyEl.hidden=false;layer.innerHTML='';
+    getLevel(L,g=>{
+      if(level!==L)return;
+      cur=g;
+      items=cur.list.map(i=>({...i}));
+      moves=0;history=[];hintUsed=false;
+      fit();drawStatic();drawItems();updateHud();
+      busyEl.hidden=true;busy=false;
+      /* 物がふわっと落ちてくる */
+      itemEls.forEach((el,id)=>{el.animate([{transform:el.style.transform+' scale(0)'},{transform:el.style.transform}],{duration:300,delay:id*40,easing:'cubic-bezier(.3,1.6,.5,1)',fill:'backwards'})});
+      prefetch(L+1);
+    });
   }
 
-  function tap(i){
-    if(busy)return;
-    if(revealed.has(i))return;
-    taps--;roundTaps++;totalTaps++;
-    if(i===cre){foundIt(i);return}
-    buzz(6);
-    const dir=dirOf(i,cre);
-    revealed.set(i,{dir,stale:false});
-    const before=possible;
-    possible=new Set([...before].filter(p=>p!==i&&dirOf(i,p)===dir));
-    const gone=[...before].filter(p=>!possible.has(p)&&p!==i);
-    /* 生き物が動く: 前の矢印は古くなり、候補は1マスずつ広がる */
-    const mv=movesNow();
-    let refog=[];
-    for(let k=0;k<mv;k++){
-      const nb=neighbors(cre);cre=nb[Math.floor(Math.random()*nb.length)];
-      const grown=new Set();possible.forEach(p=>neighbors(p).forEach(q=>grown.add(q)));
-      refog=refog.concat([...grown].filter(q=>!possible.has(q)));
-      possible=grown;
+  /* ---------- かたむける ---------- */
+  function tilt(dir){
+    if(busy||!cur||!ov.hidden)return;
+    const res=slide(items,dir,cur.fu,cur.bi);
+    if(!res.moves.some(m=>m.dist>0)){
+      const [dr,dc]=DIRS[dir];
+      boardEl.style.transform='translate('+dc*6+'px,'+dr*6+'px)';
+      setTimeout(()=>boardEl.style.transform='',120);
+      tone(140,.08,'triangle',.05);return;
     }
-    if(mv){revealed.forEach(v=>v.stale=true);revealed.forEach((v,k)=>{if(possible.has(k))revealed.delete(k)})}
-    const [ri,ci]=rc(i);
-    for(const g of gone){
-      if(possible.has(g))continue;
-      const [rg,cg]=rc(g);
-      cells[g].style.setProperty('--dl',Math.round(Math.hypot(rg-ri,cg-ci)*45)+'ms');
-      cells[g].classList.add('lift');
-      setTimeout(()=>cells[g].classList.remove('lift'),900);
+    busy=true;history.push(items.map(i=>({...i})));
+    items=res.items;moves++;updateHud();
+    const [dr,dc]=DIRS[dir];
+    /* 部屋が少し傾く */
+    boardEl.style.transform='perspective(800px) rotateX('+(-dr*7)+'deg) rotateY('+(dc*7)+'deg)';
+    setTimeout(()=>boardEl.style.transform='',260);
+    tone(300,.16,'sine',.05,0,140);
+    let maxT=0,dropN=0;
+    for(const m of res.moves){
+      const el=itemEls.get(m.id);if(!el||!m.dist)continue;
+      const dur=70+m.dist*55;maxT=Math.max(maxT,dur);
+      el.style.transition='transform '+dur+'ms cubic-bezier(.45,.05,.55,1)';
+      el.style.transform=tf(m.to);el.style.setProperty('--t',tf(m.to));
+      setTimeout(()=>{
+        el.style.transition='';
+        if(m.drop){
+          el.classList.add('spo');const b=binEls.get(m.to);
+          if(b){b.classList.remove('gulp');void b.offsetWidth;b.classList.add('gulp');burst(b,KINDS[cur.bi[m.to]].c,10)}
+          tone(660+dropN*130,.16,'sine',.09);tone(990+dropN*130,.2,'sine',.06,.05);dropN++;buzz(12);
+          setTimeout(()=>{el.remove();itemEls.delete(m.id)},300);
+        }else{
+          el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump');
+          tone(170+Math.random()*90,.06,'triangle',.07);
+        }
+      },dur);
     }
-    paintAll();
-    for(const q of refog)if(!revealed.has(q))cells[q].classList.add('refog');
-    /* 候補が減るほど音が高くなる */
-    const f=260+Math.max(0,49-possible.size)*14;
-    tone(f,.09,'triangle',.08);
-    if(gone.length>=8){for(let k=0;k<4;k++)tone(f*0.9-k*40,.05,'sine',.03,.05+k*.04)}
-    if(possible.size===1){tone(f*1.5,.2,'sine',.07,.12)}
-    renderDots();
-    if(taps<=0)lose();
+    setTimeout(()=>{
+      busy=false;
+      if(!items.length)cleared();
+    },maxT+320);
   }
 
-  function burst(el,n){
+  function burst(el,color,n){
     const r=el.getBoundingClientRect();
-    const col=['#4f8a5b','#c9a227','#d9774b','#3f7fa6','#9a5fa8'];
     for(let j=0;j<n;j++){
       const s=document.createElement('span');s.className='pt';
-      const a=Math.random()*Math.PI*2,d=40+Math.random()*90;
-      s.style.left=(r.left+r.width/2-5)+'px';s.style.top=(r.top+r.height/2-5)+'px';
-      s.style.background=col[j%col.length];
-      s.style.setProperty('--dx',Math.cos(a)*d+'px');s.style.setProperty('--dy',(Math.sin(a)*d-30)+'px');
-      document.body.appendChild(s);setTimeout(()=>s.remove(),750);
+      const a=Math.random()*Math.PI*2,d=25+Math.random()*55;
+      s.style.left=(r.left+r.width/2-4)+'px';s.style.top=(r.top+r.height/2-4)+'px';s.style.background=color;
+      s.style.setProperty('--dx',Math.cos(a)*d+'px');s.style.setProperty('--dy',(Math.sin(a)*d-20)+'px');
+      document.body.appendChild(s);setTimeout(()=>s.remove(),650);
     }
   }
-  function showWord(big,small){
-    const w=document.createElement('div');w.className='word';
-    w.innerHTML='<b>'+big+'</b><span>'+small+'</span>';
-    stage.appendChild(w);setTimeout(()=>w.remove(),1100);
-  }
 
-  function foundIt(i){
-    busy=true;found++;zoo.push(who);
-    const el=cells[i];
-    el.className='cell hit';el.innerHTML='<span class="who">'+who+'</span>';
-    const pts=100+Math.max(0,5-roundTaps)*50;
-    const refund=Math.max(2,5-Math.floor(found/4))+(roundTaps<=2?2:0);
-    score+=pts;
-    let word=roundTaps===1?'奇跡':roundTaps<=2?'名探偵':roundTaps<=4?'おみごと':'みつけた';
-    if(roundTaps<=2)genius++;
-    showWord(word,'+'+pts+'　手数+'+refund);
-    burst(el,roundTaps<=2?26:16);
-    [784,988,1175,1568].forEach((f,k)=>tone(f,.22,'sine',.09,k*.07));
+  function cleared(){
+    const par=cur.path.length;
+    let st=moves<=par?3:moves<=par+2?2:1;
+    if(hintUsed)st=Math.min(st,2);
+    const prev=save.stars[level]||0;
+    if(st>prev)save.stars[level]=st;
+    if(save.level<=level)save.level=level+1;
+    persist();
+    binEls.forEach(b=>burst(b,b.style.getPropertyValue('--c'),16));
+    [523,659,784,1047,1319].forEach((f,k)=>tone(f,.25,'sine',.08,k*.08));
     buzz([20,40,30]);
-    taps+=refund;renderDots(refund);
-    /* 残った霧を晴らす */
-    possible.clear();
-    for(let k=0;k<N*N;k++)if(k!==i&&!revealed.has(k)){cells[k].className='cell';cells[k].innerHTML=''}
-    setTimeout(newRound,1300);
+    setTimeout(()=>{
+      let s='';for(let k=0;k<3;k++)s+='<span class="'+(k<st?'on':'')+'" style="animation-delay:'+(k*.15)+'s">★</span>';
+      card.innerHTML='<p class="done">片付いた</p><div class="bigstars">'+s+'</div>'+
+        '<p>'+moves+'手（目標 '+par+'手）'+(hintUsed?'<br><small>ヒントを使うと星は2つまで</small>':'')+'</p>'+
+        '<button class="go" id="nextBtn" type="button">次の部屋へ</button>'+
+        (st<3?'<button class="sub" id="againBtn" type="button">星3つをねらう</button>':'');
+      ov.hidden=false;updateHud();
+      $('nextBtn').addEventListener('click',()=>{ov.hidden=true;loadLevel(level+1)});
+      if(st<3)$('againBtn').addEventListener('click',()=>{ov.hidden=true;restart()});
+    },700);
   }
-
-  function lose(){
-    busy=true;
-    const el=cells[cre];
-    el.className='cell lost';el.innerHTML='<span class="who">'+who+'</span>';
-    tone(330,.2,'sine',.09);tone(262,.3,'sine',.09,.18);
-    setTimeout(gameOver,1200);
+  function restart(){
+    if(busy||!cur)return;
+    items=cur.list.map(i=>({...i}));moves=0;history=[];
+    drawItems();updateHud();
   }
+  undoBtn.addEventListener('click',()=>{
+    if(busy||!history.length)return;
+    items=history.pop();moves++;drawItems();updateHud();tone(400,.08,'sine',.05,0,250);
+  });
+  retryBtn.addEventListener('click',()=>{restart();tone(300,.1,'sine',.05)});
+  hintBtn.addEventListener('click',()=>{
+    if(busy||!cur)return;
+    const path=solve(items,cur.fu,cur.bi,30000);
+    if(!path||!path.length){tone(140,.1,'triangle',.05);return}
+    hintUsed=true;
+    const h=document.createElement('div');h.className='hint';
+    h.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
+    h.firstChild.style.setProperty('--r','rotate('+ROT[path[0]]+'deg)');
+    boardEl.appendChild(h);setTimeout(()=>h.remove(),2500);
+  });
 
-  function countUp(){
-    if(shown<score){shown+=Math.max(1,Math.ceil((score-shown)*.15));if(shown>score)shown=score;scoreEl.textContent=shown}
-    requestAnimationFrame(countUp);
-  }
-  countUp();
+  /* ---------- 入力：スワイプ / 矢印キー ---------- */
+  let sx=0,sy=0,down=false;
+  stage.addEventListener('pointerdown',e=>{down=true;sx=e.clientX;sy=e.clientY});
+  window.addEventListener('pointerup',e=>{
+    if(!down)return;down=false;
+    const dx=e.clientX-sx,dy=e.clientY-sy;
+    if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
+    tilt(Math.abs(dx)>Math.abs(dy)?(dx>0?'R':'L'):(dy>0?'D':'U'));
+  });
+  window.addEventListener('keydown',e=>{
+    const m={ArrowLeft:'L',ArrowRight:'R',ArrowUp:'U',ArrowDown:'D'}[e.key];
+    if(m){e.preventDefault();tilt(m)}
+  });
 
-  function start(){
+  /* ---------- はじめ ---------- */
+  fit();starEl.textContent=totalStars();
+  const cont=save.level>1;
+  card.innerHTML='<h1>かたむけ片付け</h1>'+
+    '<p class="lead">部屋をかたむけて、散らかった物を全部しまう</p>'+
+    '<ul class="rules"><li>スワイプで部屋がかたむき、全部の物が一斉に滑る</li>'+
+    '<li>同じ色の収納を通ると、スポッと入る</li>'+
+    '<li>家具・壁・ちがう色の収納・ほかの物にぶつかると止まる</li>'+
+    '<li>目標の手数以内で片付けると星3つ</li></ul>'+
+    '<button class="go" id="start" type="button">'+(cont?'部屋 '+save.level+' から続ける':'はじめる')+'</button>'+
+    (cont?'<button class="sub" id="fromOne" type="button">部屋 1 から</button>':'');
+  ov.hidden=false;
+  function begin(L){
     try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.resume)ac.resume()}catch(e){}
-    taps=START_TAPS;found=0;score=0;shown=0;zoo=[];totalTaps=0;genius=0;
-    scoreEl.textContent=0;renderDots();ov.hidden=true;fit();newRound();
+    ov.hidden=true;loadLevel(L);
   }
-  function gameOver(){
-    const isNew=score>best;
-    if(isNew){best=score;bestEl.textContent=best;try{localStorage.setItem('kakurenbo-best',String(best))}catch(e){}}
-    card.innerHTML='<p>手数がなくなりました</p><div class="big">'+score+'</div>'+
-      '<div class="new">'+(isNew?'ベスト更新':'ベスト '+best)+'</div>'+
-      '<div class="res"><div><small>見つけた数</small><b>'+found+'匹</b></div>'+
-      '<div><small>名探偵（2手以内）</small><b>'+genius+'回</b></div></div>'+
-      (zoo.length?'<div class="zoo">'+zoo.join('')+'</div>':'')+
-      '<button class="go" id="again" type="button">もう一回</button>';
-    $('again').addEventListener('click',start);
-    ov.hidden=false;
-  }
-
-  fit();renderDots();
-  card.innerHTML='<h1>かくれんぼ探偵</h1>'+
-    '<p class="lead">霧の中に隠れた生き物を、矢印だけで見つけ出す</p>'+
-    '<div class="demo"><span>'+ARROW+'</span><span class="f"></span><span class="f"></span><span>🐱</span></div>'+
-    '<ul class="rules"><li>霧のマスをタップすると、生き物のいる向きが矢印で出る</li>'+
-    '<li>ありえないマスは自動で霧が晴れる</li>'+
-    '<li>少ない手数で見つけるほど高得点、手数も回復</li>'+
-    '<li>4匹目から、生き物が逃げ回る</li>'+
-    '<li>のこり手数が0になったら終了</li></ul>'+
-    '<button class="go" id="start" type="button">スタート</button>';
-  $('start').addEventListener('click',start);
+  $('start').addEventListener('click',()=>begin(save.level));
+  if(cont)$('fromOne').addEventListener('click',()=>begin(1));
 })();
 </script>
 </body>
