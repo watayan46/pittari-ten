@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>ぴったりテン</title>
+<meta name="claude:search" content="数字タイルを指でなぞり、合計がちょうど10になる組み合わせを消していく60秒のスコアアタックパズル。スマホの縦画面向け。ベストスコアは端末に保存される。メイクテンや数字合わせパズルに近い。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* layout: 上に情報バー、中央に6x8の盤面、下に合計表示。単一テーマ(ベージュ) */
+:root{
+  --bg:#efe7d8; --panel:#e2d6bf; --ink:#3a3128; --sub:#85785f;
+  --accent:#c4572f; --ok:#4f8a5b; --tile:#fbf7ee;
+  --font:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-weight:500;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;
+  font-variant-numeric:tabular-nums}
+.app{height:100%;display:flex;flex-direction:column;gap:10px;max-width:520px;margin:0 auto;
+  padding:max(12px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom))}
+.top{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}
+.stat small{display:block;font-size:11px;color:var(--sub);letter-spacing:.05em}
+.stat b{font-size:26px;font-weight:900;line-height:1.1}
+.sndbtn{border:0;background:var(--panel);color:var(--ink);font:inherit;font-size:13px;font-weight:700;
+  padding:9px 12px;border-radius:12px;cursor:pointer}
+.bar{height:8px;border-radius:99px;background:var(--panel);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--accent);transform-origin:left}
+.stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.board{position:relative;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(8,1fr);
+  gap:4px;padding:6px;background:var(--panel);border-radius:18px;touch-action:none;width:300px;height:400px}
+.tile{display:flex;align-items:center;justify-content:center;border-radius:12px;font-weight:900;
+  background:hsl(var(--h) 38% 93%);color:var(--ink);transition:background .08s,transform .08s}
+.tile.sel{background:var(--accent);color:#fff;transform:scale(.92)}
+.board.ten .tile.sel{background:var(--ok)}
+.tile.pop{animation:pop .15s ease-in forwards}
+.tile.fall{animation:fall .22s cubic-bezier(.3,.7,.4,1) both}
+@keyframes pop{to{transform:scale(1.25);opacity:0}}
+@keyframes fall{from{transform:translateY(calc(var(--d) * -108%))}to{transform:none}}
+svg.trail{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);pointer-events:none}
+svg.trail polyline{fill:none;stroke:rgba(58,49,40,.35);stroke-width:.14;stroke-linecap:round;stroke-linejoin:round}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
+.sum{font-size:30px;font-weight:900}
+.sum span{font-size:13px;color:var(--sub);font-weight:700;margin-right:6px}
+.sum.ten{color:var(--ok)} .sum.over{color:var(--accent)}
+.combo{font-size:15px;font-weight:900;color:var(--accent);min-height:1.2em}
+.overlay{position:fixed;inset:0;background:rgba(239,231,216,.93);display:flex;align-items:center;justify-content:center;padding:24px}
+.overlay[hidden]{display:none}
+.card{width:100%;max-width:340px;text-align:center}
+.card h1{font-size:40px;margin:0 0 6px;font-weight:900;letter-spacing:.04em}
+.card p{margin:8px 0;line-height:1.7;font-size:15px;text-wrap:balance}
+.card .big{font-size:58px;font-weight:900;line-height:1.1;margin:4px 0}
+.card .new{color:var(--accent);font-weight:900;font-size:15px;min-height:1.4em}
+.go{margin-top:18px;width:100%;border:0;border-radius:16px;background:var(--ink);color:var(--bg);
+  font:inherit;font-size:20px;font-weight:900;padding:16px;cursor:pointer}
+.go:focus-visible,.sndbtn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="stat"><small>スコア</small><b id="score">0</b></div>
+    <div class="stat"><small>ベスト</small><b id="best">0</b></div>
+    <button class="sndbtn" id="snd" type="button">音 ON</button>
+  </div>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="stage" id="stage">
+    <div class="board" id="board"></div>
+  </div>
+  <div class="foot">
+    <div class="sum" id="sum"><span>合計</span>0</div>
+    <div class="combo" id="combo"></div>
+  </div>
+</div>
+
+<div class="overlay" id="ov">
+  <div class="card" id="card"></div>
+</div>
+
+<script>
+(function(){
+  var R=8,C=6,DUR=60;
+  var $=function(i){return document.getElementById(i)};
+  var board=$('board'),stage=$('stage'),sumEl=$('sum'),comboEl=$('combo'),barEl=$('bar'),
+      scoreEl=$('score'),bestEl=$('best'),ov=$('ov'),card=$('card'),sndBtn=$('snd');
+  var grid=[],fall=[],tiles=[],path=[],dragging=false,locked=false;
+  var state='ready',score=0,best=0,combo=0,lastClear=0,endAt=0,sound=true,ac=null;
+  try{best=+localStorage.getItem('pittari-ten-best')||0}catch(e){}
+  bestEl.textContent=best;
+
+  /* ---------- 盤面 ---------- */
+  function rnd(){return 1+Math.floor(Math.random()*9)}
+  function fillGrid(){
+    grid=[];fall=[];
+    for(var r=0;r<R;r++){grid.push([]);fall.push([]);for(var c=0;c<C;c++){grid[r].push(rnd());fall[r].push(0)}}
+  }
+  function hasMove(){
+    var seen={};
+    function dfs(r,c,sum,len){
+      if(sum===10&&len>=2)return true;
+      if(sum>=10||len>=6)return false;
+      var k=r*C+c;seen[k]=1;
+      for(var dr=-1;dr<=1;dr++)for(var dc=-1;dc<=1;dc++){
+        if(!dr&&!dc)continue;
+        var nr=r+dr,nc=c+dc;
+        if(nr<0||nc<0||nr>=R||nc>=C||seen[nr*C+nc])continue;
+        if(dfs(nr,nc,sum+grid[nr][nc],len+1)){seen[k]=0;return true}
+      }
+      seen[k]=0;return false;
+    }
+    for(var r=0;r<R;r++)for(var c=0;c<C;c++)if(dfs(r,c,grid[r][c],1))return true;
+    return false;
+  }
+  function newBoard(){do{fillGrid()}while(!hasMove())}
+
+  function render(){
+    var h='';
+    for(var r=0;r<R;r++)for(var c=0;c<C;c++){
+      var v=grid[r][c],d=fall[r][c];
+      h+='<div class="tile'+(d?' fall':'')+'" style="--h:'+(v*38)+(d?';--d:'+d:'')+'">'+v+'</div>';
+    }
+    h+='<svg class="trail" viewBox="0 0 '+C+' '+R+'" preserveAspectRatio="none"><polyline id="trail" points=""/></svg>';
+    board.innerHTML=h;
+    tiles=board.querySelectorAll('.tile');
+  }
+  function fit(){
+    var w=stage.clientWidth,hh=stage.clientHeight;
+    var bw=Math.min(w,hh*C/R);
+    board.style.width=bw+'px';board.style.height=(bw*R/C)+'px';
+    board.style.fontSize=(bw/C*0.46)+'px';
+  }
+  window.addEventListener('resize',fit);
+
+  /* ---------- 音 ---------- */
+  function tone(f,d,type,v,when){
+    if(!sound||!ac)return;
+    try{
+      var o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+(when||0);
+      o.type=type||'sine';o.frequency.value=f;
+      g.gain.setValueAtTime(v||.08,t0);g.gain.exponentialRampToValueAtTime(.0001,t0+d);
+      o.connect(g);g.connect(ac.destination);o.start(t0);o.stop(t0+d);
+    }catch(e){}
+  }
+  sndBtn.addEventListener('click',function(){
+    sound=!sound;sndBtn.textContent=sound?'音 ON':'音 OFF';
+  });
+
+  /* ---------- 入力 ---------- */
+  function cellAt(e){
+    var rc=board.getBoundingClientRect();
+    var pad=6,w=(rc.width-pad*2)/C,h=(rc.height-pad*2)/R;
+    var fx=(e.clientX-rc.left-pad)/w,fy=(e.clientY-rc.top-pad)/h;
+    var c=Math.floor(fx),r=Math.floor(fy);
+    if(c<0||r<0||c>=C||r>=R)return null;
+    if(Math.hypot(fx-c-.5,fy-r-.5)>.45)return null;
+    return {r:r,c:c};
+  }
+  function sumOf(){var s=0;for(var i=0;i<path.length;i++)s+=grid[path[i].r][path[i].c];return s}
+  function updateSel(){
+    for(var i=0;i<tiles.length;i++)tiles[i].classList.remove('sel');
+    var pts=[];
+    for(var j=0;j<path.length;j++){
+      tiles[path[j].r*C+path[j].c].classList.add('sel');
+      pts.push((path[j].c+.5)+','+(path[j].r+.5));
+    }
+    var tr=$('trail');if(tr)tr.setAttribute('points',pts.join(' '));
+    var s=sumOf(),ten=(s===10&&path.length>=2);
+    board.classList.toggle('ten',ten);
+    sumEl.className='sum'+(ten?' ten':(s>10?' over':''));
+    sumEl.innerHTML='<span>合計</span>'+s;
+  }
+  board.addEventListener('pointerdown',function(e){
+    if(state!=='play'||locked)return;
+    e.preventDefault();
+    try{board.setPointerCapture(e.pointerId)}catch(_){}
+    dragging=true;
+    var p=cellAt(e);path=p?[p]:[];
+    if(p)tone(420,.06,'triangle',.06);
+    updateSel();
+  });
+  board.addEventListener('pointermove',function(e){
+    if(!dragging||state!=='play')return;
+    var p=cellAt(e);if(!p)return;
+    if(!path.length){path=[p];updateSel();return}
+    var last=path[path.length-1];
+    if(p.r===last.r&&p.c===last.c)return;
+    if(path.length>1){
+      var prev=path[path.length-2];
+      if(prev.r===p.r&&prev.c===p.c){path.pop();updateSel();return}
+    }
+    if(Math.max(Math.abs(p.r-last.r),Math.abs(p.c-last.c))!==1)return;
+    for(var i=0;i<path.length;i++)if(path[i].r===p.r&&path[i].c===p.c)return;
+    path.push(p);
+    tone(400+path.length*55,.06,'triangle',.06);
+    updateSel();
+  });
+  function release(){
+    if(!dragging)return;dragging=false;
+    if(state==='play'&&path.length>=2&&sumOf()===10){clearPath()}
+    else{if(path.length>=2)tone(180,.12,'sawtooth',.04);path=[];updateSel()}
+  }
+  board.addEventListener('pointerup',release);
+  board.addEventListener('pointercancel',release);
+  board.addEventListener('contextmenu',function(e){e.preventDefault()});
+
+  /* ---------- 消す・落とす ---------- */
+  function clearPath(){
+    locked=true;
+    var cells=path.slice();path=[];
+    var n=cells.length,now=performance.now();
+    combo=(now-lastClear<2500)?combo+1:0;lastClear=now;
+    var mult=1+Math.min(combo,10)*0.2;
+    var pts=Math.round(10*n*(n-1)/2*mult);
+    score+=pts;scoreEl.textContent=score;
+    sumEl.className='sum ten';sumEl.innerHTML='<span>獲得</span>+'+pts;
+    comboEl.textContent=combo>0?'コンボ ×'+mult.toFixed(1):'';
+    var base=600+Math.min(combo,8)*60;
+    tone(base,.12,'sine',.1);tone(base*1.5,.18,'sine',.09,.07);
+    for(var i=0;i<cells.length;i++)tiles[cells[i].r*C+cells[i].c].classList.add('pop');
+    setTimeout(function(){
+      for(var i=0;i<cells.length;i++)grid[cells[i].r][cells[i].c]=0;
+      for(var c=0;c<C;c++){
+        var stack=[];
+        for(var r=R-1;r>=0;r--)if(grid[r][c])stack.push({v:grid[r][c],from:r});
+        var k=R-stack.length;
+        for(var r2=0;r2<R;r2++){grid[r2][c]=0;fall[r2][c]=0}
+        for(var j=0;j<stack.length;j++){
+          var to=R-1-j;grid[to][c]=stack[j].v;fall[to][c]=to-stack[j].from;
+        }
+        for(var t=0;t<k;t++){grid[t][c]=rnd();fall[t][c]=k}
+      }
+      if(!hasMove()){
+        do{fillGrid()}while(!hasMove());
+        comboEl.textContent='盤面をシャッフル';
+      }
+      render();updateSel();
+      locked=false;
+    },150);
+  }
+
+  /* ---------- 進行 ---------- */
+  function tick(){
+    if(state!=='play')return;
+    var left=Math.max(0,(endAt-performance.now())/1000);
+    barEl.style.transform='scaleX('+(left/DUR)+')';
+    if(combo>0&&performance.now()-lastClear>2500){combo=0;comboEl.textContent=''}
+    if(left<=0){finish();return}
+    requestAnimationFrame(tick);
+  }
+  function startGame(){
+    try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.resume)ac.resume()}catch(e){}
+    score=0;combo=0;lastClear=0;path=[];dragging=false;locked=false;
+    scoreEl.textContent=0;comboEl.textContent='';
+    newBoard();render();fit();updateSel();
+    ov.hidden=true;state='play';
+    endAt=performance.now()+DUR*1000;
+    requestAnimationFrame(tick);
+  }
+  function finish(){
+    state='over';dragging=false;path=[];updateSel();
+    barEl.style.transform='scaleX(0)';
+    var isNew=score>best;
+    if(isNew){best=score;bestEl.textContent=best;try{localStorage.setItem('pittari-ten-best',String(best))}catch(e){}}
+    tone(520,.18,'sine',.1);tone(390,.18,'sine',.1,.16);tone(260,.3,'sine',.1,.32);
+    card.innerHTML='<p>時間切れ</p><div class="big">'+score+'</div>'+
+      '<div class="new">'+(isNew?'ベスト更新':'ベスト '+best)+'</div>'+
+      '<button class="go" id="again" type="button">もう一回</button>';
+    $('again').addEventListener('click',startGame);
+    setTimeout(function(){ov.hidden=false},350);
+  }
+
+  /* ---------- 初期表示 ---------- */
+  newBoard();render();fit();
+  card.innerHTML='<h1>ぴったりテン</h1>'+
+    '<p>数字を指でなぞって、合計をちょうど10にする。<br>つなげた数が多いほど高得点。<br>2秒以内に続けて消すとコンボ。</p>'+
+    '<p>制限時間は60秒。</p>'+
+    '<button class="go" id="start" type="button">スタート</button>';
+  $('start').addEventListener('click',startGame);
+})();
+</script>
+</body>
+</html>
